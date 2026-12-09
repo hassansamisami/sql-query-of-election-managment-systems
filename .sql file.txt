@@ -1,0 +1,839 @@
+
+
+
+
+
+
+ -- =====================================================
+-- NATIONAL & PROVINCIAL ELECTION MANAGEMENT SYSTEM
+-- COMPLETE DATABASE PROJECT
+-- SQL SERVER MANAGEMENT STUDIO
+-- =====================================================
+
+-- STEP 1: CREATE DATABASE
+
+IF DB_ID('ElectionManagementDB') IS NULL
+    CREATE DATABASE ElectionManagementDB;
+GO
+
+USE ElectionManagementDB;
+GO
+
+-- =====================================================
+-- STEP 2: CREATE 15 ENTITIES / TABLES
+-- =====================================================
+
+-- 1. CONSTITUENCY
+
+CREATE TABLE Constituency
+(
+    ConstituencyID INT IDENTITY(1,1) PRIMARY KEY,
+    ConstituencyName VARCHAR(100) NOT NULL,
+    AssemblyType VARCHAR(10) NOT NULL,
+    District VARCHAR(100) NOT NULL,
+    Province VARCHAR(50) NOT NULL,
+    TotalSeats INT DEFAULT 1,
+    CHECK (AssemblyType IN ('NA','PA'))
+);
+GO
+
+-- 2. PARTY
+
+CREATE TABLE Party
+(
+    PartyID INT IDENTITY(1,1) PRIMARY KEY,
+    PartyName VARCHAR(100) NOT NULL UNIQUE,
+    PartySymbol VARCHAR(50) NOT NULL UNIQUE,
+    Abbreviation VARCHAR(15) NOT NULL UNIQUE
+);
+GO
+
+-- 3. POLLING STATION
+
+CREATE TABLE PollingStation
+(
+    StationID INT IDENTITY(1,1) PRIMARY KEY,
+    StationName VARCHAR(100) NOT NULL,
+    Location VARCHAR(150),
+    ConstituencyID INT NOT NULL,
+    TotalRegisteredVoters INT DEFAULT 0,
+
+    FOREIGN KEY (ConstituencyID)
+    REFERENCES Constituency(ConstituencyID)
+);
+GO
+
+-- 4. VOTER
+
+CREATE TABLE Voter
+(
+    VoterID INT IDENTITY(1,1) PRIMARY KEY,
+    FullName VARCHAR(100) NOT NULL,
+    CNIC VARCHAR(20) NOT NULL UNIQUE,
+    Age INT NOT NULL,
+    Gender VARCHAR(10),
+    Address VARCHAR(200),
+    StationID INT NOT NULL,
+    RegistrationDate DATE DEFAULT GETDATE(),
+
+    FOREIGN KEY (StationID)
+    REFERENCES PollingStation(StationID),
+
+    CHECK (Age >= 18)
+);
+GO
+
+-- 5. CANDIDATE
+
+CREATE TABLE Candidate
+(
+    CandidateID INT IDENTITY(1,1) PRIMARY KEY,
+    CandidateName VARCHAR(100) NOT NULL,
+    VoterID INT NOT NULL UNIQUE,
+    PartyID INT NULL,
+    Qualification VARCHAR(100),
+
+    FOREIGN KEY (VoterID)
+    REFERENCES Voter(VoterID),
+
+    FOREIGN KEY (PartyID)
+    REFERENCES Party(PartyID)
+);
+GO
+
+-- 6. ELECTION
+
+CREATE TABLE Election
+(
+    ElectionID INT IDENTITY(1,1) PRIMARY KEY,
+    ElectionName VARCHAR(100) NOT NULL,
+    ElectionDate DATE NOT NULL,
+    ElectionType VARCHAR(20),
+    Status VARCHAR(20) DEFAULT 'Upcoming',
+
+    CHECK (Status IN ('Upcoming','Polling','Completed'))
+);
+GO
+
+-- 7. NOMINATION
+
+CREATE TABLE Nomination
+(
+    NominationID INT IDENTITY(1,1) PRIMARY KEY,
+    CandidateID INT NOT NULL,
+    ConstituencyID INT NOT NULL,
+    ElectionID INT NOT NULL,
+    NominationDate DATE DEFAULT GETDATE(),
+    Status VARCHAR(20) DEFAULT 'Pending',
+    RejectionReason VARCHAR(200),
+
+    FOREIGN KEY (CandidateID)
+    REFERENCES Candidate(CandidateID),
+
+    FOREIGN KEY (ConstituencyID)
+    REFERENCES Constituency(ConstituencyID),
+
+    FOREIGN KEY (ElectionID)
+    REFERENCES Election(ElectionID),
+
+    CHECK (Status IN
+    ('Pending','Accepted','Rejected','Withdrawn'))
+);
+GO
+
+-- 8. VOTE CAST
+
+CREATE TABLE VoteCast
+(
+    ElectionID INT NOT NULL,
+    VoterID INT NOT NULL,
+    VoteDate DATE DEFAULT GETDATE(),
+
+    PRIMARY KEY (ElectionID,VoterID),
+
+    FOREIGN KEY (ElectionID)
+    REFERENCES Election(ElectionID),
+
+    FOREIGN KEY (VoterID)
+    REFERENCES Voter(VoterID)
+);
+GO
+
+-- 9. STATION RESULT
+
+CREATE TABLE StationResult
+(
+    ResultID INT IDENTITY(1,1) PRIMARY KEY,
+    ElectionID INT NOT NULL,
+    StationID INT NOT NULL,
+    CandidateID INT NOT NULL,
+    TotalVotes INT DEFAULT 0,
+
+    FOREIGN KEY (ElectionID)
+    REFERENCES Election(ElectionID),
+
+    FOREIGN KEY (StationID)
+    REFERENCES PollingStation(StationID),
+
+    FOREIGN KEY (CandidateID)
+    REFERENCES Candidate(CandidateID),
+
+    CHECK (TotalVotes >= 0)
+);
+GO
+
+-- 10. RESULT HISTORY
+
+CREATE TABLE StationResultLog
+(
+    LogID INT IDENTITY(1,1) PRIMARY KEY,
+    ResultID INT,
+    OldVotes INT,
+    NewVotes INT,
+    ChangeDate DATETIME DEFAULT GETDATE()
+);
+GO
+
+-- 11. POLLING STAFF
+
+CREATE TABLE PollingStaff
+(
+    StaffID INT IDENTITY(1,1) PRIMARY KEY,
+    StaffName VARCHAR(100) NOT NULL,
+    Designation VARCHAR(50),
+    Phone VARCHAR(20),
+    CNIC VARCHAR(20) UNIQUE
+);
+GO
+
+-- 12. STAFF ASSIGNMENT
+
+CREATE TABLE StaffAssignment
+(
+    AssignmentID INT IDENTITY(1,1) PRIMARY KEY,
+    StaffID INT NOT NULL,
+    ElectionID INT NOT NULL,
+    StationID INT NOT NULL,
+
+    FOREIGN KEY (StaffID)
+    REFERENCES PollingStaff(StaffID),
+
+    FOREIGN KEY (ElectionID)
+    REFERENCES Election(ElectionID),
+
+    FOREIGN KEY (StationID)
+    REFERENCES PollingStation(StationID),
+
+    UNIQUE (StaffID,ElectionID)
+);
+GO
+
+-- 13. ELECTION OBSERVER
+
+CREATE TABLE ElectionObserver
+(
+    ObserverID INT IDENTITY(1,1) PRIMARY KEY,
+    ObserverName VARCHAR(100) NOT NULL,
+    Organization VARCHAR(100),
+    Contact VARCHAR(20)
+);
+GO
+
+-- 14. OBSERVER ASSIGNMENT
+
+CREATE TABLE ObserverAssignment
+(
+    ObserverAssignmentID INT IDENTITY(1,1) PRIMARY KEY,
+    ObserverID INT NOT NULL,
+    ElectionID INT NOT NULL,
+    StationID INT NOT NULL,
+
+    FOREIGN KEY (ObserverID)
+    REFERENCES ElectionObserver(ObserverID),
+
+    FOREIGN KEY (ElectionID)
+    REFERENCES Election(ElectionID),
+
+    FOREIGN KEY (StationID)
+    REFERENCES PollingStation(StationID)
+);
+GO
+
+-- 15. ELECTION COMPLAINT
+
+CREATE TABLE ElectionComplaint
+(
+    ComplaintID INT IDENTITY(1,1) PRIMARY KEY,
+    ElectionID INT NOT NULL,
+    StationID INT NOT NULL,
+    ComplaintTitle VARCHAR(150) NOT NULL,
+    Description VARCHAR(300),
+    ComplaintDate DATE DEFAULT GETDATE(),
+    Status VARCHAR(20) DEFAULT 'Pending',
+
+    FOREIGN KEY (ElectionID)
+    REFERENCES Election(ElectionID),
+
+    FOREIGN KEY (StationID)
+    REFERENCES PollingStation(StationID),
+
+    CHECK (Status IN ('Pending','Resolved','Rejected'))
+);
+GO
+
+-- =====================================================
+-- STEP 3: INSERT SAMPLE DATA
+-- =====================================================
+
+-- CONSTITUENCIES
+
+INSERT INTO Constituency
+(ConstituencyName,AssemblyType,District,Province)
+VALUES
+('NA-48 Islamabad','NA','Islamabad','ICT'),
+('NA-47 Islamabad','NA','Islamabad','ICT'),
+('PP-11 Rawalpindi','PA','Rawalpindi','Punjab'),
+('PP-12 Rawalpindi','PA','Rawalpindi','Punjab');
+
+-- PARTIES
+
+INSERT INTO Party
+(PartyName,PartySymbol,Abbreviation)
+VALUES
+('Pakistan Justice Party','Bat','PJP'),
+('National Democratic Party','Arrow','NDP'),
+('People Welfare Party','Rose','PWP');
+
+-- POLLING STATIONS
+
+INSERT INTO PollingStation
+(StationName,Location,ConstituencyID)
+VALUES
+('City School','Islamabad',1),
+('Model School','Islamabad',1),
+('Public School','Islamabad',2),
+('Government College','Rawalpindi',3);
+
+-- VOTERS
+
+INSERT INTO Voter
+(FullName,CNIC,Age,Gender,Address,StationID)
+VALUES
+('Ali Ahmed','12345-1234567-1',25,'Male','Islamabad',1),
+('Usman Khan','12345-1234567-2',30,'Male','Islamabad',1),
+('Ahmed Raza','12345-1234567-3',28,'Male','Islamabad',2),
+('Sara Malik','12345-1234567-4',24,'Female','Islamabad',2),
+('Ayesha Noor','12345-1234567-5',35,'Female','Islamabad',3),
+('Hamza Ali','12345-1234567-6',27,'Male','Rawalpindi',4);
+
+-- CANDIDATES
+
+INSERT INTO Candidate
+(CandidateName,VoterID,PartyID,Qualification)
+VALUES
+('Ali Ahmed',1,1,'BS Computer Science'),
+('Usman Khan',2,2,'Masters'),
+('Ahmed Raza',3,3,'BS Business'),
+('Sara Malik',4,1,'MBA');
+
+-- ELECTIONS
+
+INSERT INTO Election
+(ElectionName,ElectionDate,ElectionType,Status)
+VALUES
+('General Election 2026','2026-12-15','General','Polling'),
+('Provincial Election 2026','2026-12-20','Provincial','Upcoming');
+
+-- NOMINATIONS
+
+INSERT INTO Nomination
+(CandidateID,ConstituencyID,ElectionID,Status)
+VALUES
+(1,1,1,'Accepted'),
+(2,1,1,'Accepted'),
+(3,2,1,'Accepted'),
+(4,2,1,'Pending');
+
+-- VOTE PARTICIPATION
+
+INSERT INTO VoteCast(ElectionID,VoterID)
+VALUES
+(1,1),(1,2),(1,3),(1,4),(1,5);
+
+-- STATION RESULTS
+
+INSERT INTO StationResult
+(ElectionID,StationID,CandidateID,TotalVotes)
+VALUES
+(1,1,1,120),
+(1,1,2,90),
+(1,2,1,100),
+(1,2,2,80),
+(1,3,3,150),
+(1,3,4,110);
+
+-- POLLING STAFF
+
+INSERT INTO PollingStaff
+(StaffName,Designation,Phone,CNIC)
+VALUES
+('Bilal Ahmed','Presiding Officer','03001234567','11111-1111111-1'),
+('Kamran Ali','Assistant Officer','03002345678','11111-1111111-2'),
+('Hassan Khan','Polling Officer','03003456789','11111-1111111-3');
+
+-- STAFF ASSIGNMENTS
+
+INSERT INTO StaffAssignment
+(StaffID,ElectionID,StationID)
+VALUES
+(1,1,1),
+(2,1,2),
+(3,1,3);
+
+-- ELECTION OBSERVERS
+
+INSERT INTO ElectionObserver
+(ObserverName,Organization,Contact)
+VALUES
+('Ahmed Observer','Election Watch','03111234567'),
+('Sara Observer','Public Monitoring','03112345678');
+
+-- OBSERVER ASSIGNMENTS
+
+INSERT INTO ObserverAssignment
+(ObserverID,ElectionID,StationID)
+VALUES
+(1,1,1),
+(2,1,2);
+
+-- ELECTION COMPLAINTS
+
+INSERT INTO ElectionComplaint
+(ElectionID,StationID,ComplaintTitle,Description,Status)
+VALUES
+(1,1,'Long Queue','Long waiting time reported','Pending'),
+(1,2,'Staff Issue','Staff verification required','Resolved'),
+(1,3,'Record Issue','Registration record needs checking','Pending');
+
+GO
+
+-- =====================================================
+-- STEP 4: BASIC SQL QUERIES
+-- =====================================================
+
+SELECT * FROM Constituency;
+SELECT * FROM Party;
+SELECT * FROM PollingStation;
+SELECT * FROM Voter;
+SELECT * FROM Candidate;
+SELECT * FROM Election;
+SELECT * FROM Nomination;
+SELECT * FROM VoteCast;
+SELECT * FROM StationResult;
+SELECT * FROM PollingStaff;
+SELECT * FROM StaffAssignment;
+SELECT * FROM ElectionObserver;
+SELECT * FROM ObserverAssignment;
+SELECT * FROM ElectionComplaint;
+
+-- SEARCH VOTERS
+
+SELECT * FROM Voter
+WHERE Age > 25;
+
+-- SORT VOTERS
+
+SELECT * FROM Voter
+ORDER BY FullName ASC;
+
+-- DISTINCT DISTRICTS
+
+SELECT DISTINCT District
+FROM Constituency;
+
+-- =====================================================
+-- STEP 5: JOIN QUERIES
+-- =====================================================
+
+-- VOTER AND STATION
+
+SELECT V.FullName,P.StationName,P.Location
+FROM Voter V
+INNER JOIN PollingStation P
+ON V.StationID=P.StationID;
+
+-- CANDIDATE AND PARTY
+
+SELECT C.CandidateName,P.PartyName
+FROM Candidate C
+LEFT JOIN Party P
+ON C.PartyID=P.PartyID;
+
+-- NOMINATION DETAILS
+
+SELECT C.CandidateName,N.Status,
+CO.ConstituencyName,E.ElectionName
+FROM Nomination N
+JOIN Candidate C ON N.CandidateID=C.CandidateID
+JOIN Constituency CO ON N.ConstituencyID=CO.ConstituencyID
+JOIN Election E ON N.ElectionID=E.ElectionID;
+
+-- STAFF ASSIGNMENT DETAILS
+
+SELECT S.StaffName,S.Designation,
+P.StationName,E.ElectionName
+FROM StaffAssignment A
+JOIN PollingStaff S ON A.StaffID=S.StaffID
+JOIN PollingStation P ON A.StationID=P.StationID
+JOIN Election E ON A.ElectionID=E.ElectionID;
+
+-- OBSERVER DETAILS
+
+SELECT O.ObserverName,O.Organization,
+P.StationName,E.ElectionName
+FROM ObserverAssignment A
+JOIN ElectionObserver O ON A.ObserverID=O.ObserverID
+JOIN PollingStation P ON A.StationID=P.StationID
+JOIN Election E ON A.ElectionID=E.ElectionID;
+
+-- COMPLAINT DETAILS
+
+SELECT C.ComplaintTitle,C.Status,
+P.StationName,E.ElectionName
+FROM ElectionComplaint C
+JOIN PollingStation P ON C.StationID=P.StationID
+JOIN Election E ON C.ElectionID=E.ElectionID;
+
+-- =====================================================
+-- STEP 6: AGGREGATE FUNCTIONS
+-- =====================================================
+
+SELECT COUNT(*) AS TotalVoters FROM Voter;
+
+SELECT AVG(Age) AS AverageAge FROM Voter;
+
+SELECT MAX(Age) AS MaximumAge FROM Voter;
+
+SELECT MIN(Age) AS MinimumAge FROM Voter;
+
+SELECT StationID,COUNT(*) AS TotalVoters
+FROM Voter
+GROUP BY StationID;
+
+SELECT CandidateID,SUM(TotalVotes) AS TotalVotes
+FROM StationResult
+GROUP BY CandidateID;
+
+SELECT StationID,COUNT(*) AS TotalVoters
+FROM Voter
+GROUP BY StationID
+HAVING COUNT(*) > 1;
+
+-- =====================================================
+-- STEP 7: SUBQUERIES
+-- =====================================================
+
+-- VOTERS ABOVE AVERAGE AGE
+
+SELECT * FROM Voter
+WHERE Age > (SELECT AVG(Age) FROM Voter);
+
+-- CANDIDATES WITH PARTY
+
+SELECT * FROM Candidate
+WHERE PartyID IN
+(SELECT PartyID FROM Party);
+
+-- CANDIDATES WITH MORE THAN 100 VOTES
+
+SELECT * FROM Candidate
+WHERE CandidateID IN
+(
+    SELECT CandidateID
+    FROM StationResult
+    WHERE TotalVotes > 100
+);
+
+-- =====================================================
+-- STEP 8: UPDATE AND DELETE
+-- =====================================================
+
+UPDATE Voter
+SET Address='New Islamabad'
+WHERE VoterID=1;
+
+UPDATE ElectionComplaint
+SET Status='Resolved'
+WHERE ComplaintID=1;
+
+INSERT INTO Voter
+(FullName,CNIC,Age,Gender,Address,StationID)
+VALUES
+('Test Voter','99999-9999999-9',22,'Male','Test Address',1);
+
+DELETE FROM Voter
+WHERE CNIC='99999-9999999-9';
+
+GO
+
+-- =====================================================
+-- STEP 9: VIEWS
+-- =====================================================
+
+CREATE VIEW V_VoterDetails
+AS
+SELECT V.VoterID,V.FullName,V.Age,
+P.StationName,P.Location
+FROM Voter V
+JOIN PollingStation P ON V.StationID=P.StationID;
+GO
+
+CREATE VIEW V_CandidateDetails
+AS
+SELECT C.CandidateID,C.CandidateName,P.PartyName
+FROM Candidate C
+LEFT JOIN Party P ON C.PartyID=P.PartyID;
+GO
+
+CREATE VIEW V_CandidateResults
+AS
+SELECT C.CandidateName,
+SUM(S.TotalVotes) AS TotalVotes
+FROM Candidate C
+JOIN StationResult S ON C.CandidateID=S.CandidateID
+GROUP BY C.CandidateName;
+GO
+
+SELECT * FROM V_VoterDetails;
+SELECT * FROM V_CandidateDetails;
+SELECT * FROM V_CandidateResults;
+GO
+
+-- =====================================================
+-- STEP 10: STORED PROCEDURES
+-- =====================================================
+
+CREATE PROCEDURE SearchVoter
+    @VoterID INT
+AS
+BEGIN
+    SELECT * FROM Voter
+    WHERE VoterID=@VoterID;
+END;
+GO
+
+EXEC SearchVoter @VoterID=1;
+GO
+
+CREATE PROCEDURE ShowElectionResults
+    @ElectionID INT
+AS
+BEGIN
+    SELECT C.CandidateName,
+    SUM(S.TotalVotes) AS TotalVotes
+    FROM StationResult S
+    JOIN Candidate C ON S.CandidateID=C.CandidateID
+    WHERE S.ElectionID=@ElectionID
+    GROUP BY C.CandidateName
+    ORDER BY TotalVotes DESC;
+END;
+GO
+
+EXEC ShowElectionResults @ElectionID=1;
+GO
+
+-- =====================================================
+-- STEP 11: TRIGGER AND AUDIT HISTORY
+-- =====================================================
+
+CREATE TRIGGER TR_ResultHistory
+ON StationResult
+AFTER UPDATE
+AS
+BEGIN
+    INSERT INTO StationResultLog
+    (ResultID,OldVotes,NewVotes)
+    SELECT D.ResultID,D.TotalVotes,I.TotalVotes
+    FROM deleted D
+    JOIN inserted I ON D.ResultID=I.ResultID;
+END;
+GO
+
+-- TEST TRIGGER
+
+UPDATE StationResult
+SET TotalVotes=130
+WHERE ResultID=1;
+
+SELECT * FROM StationResultLog;
+GO
+
+-- =====================================================
+-- STEP 12: TRANSACTION
+-- =====================================================
+
+BEGIN TRANSACTION;
+
+UPDATE Election
+SET Status='Completed'
+WHERE ElectionID=2;
+
+SELECT * FROM Election;
+
+COMMIT TRANSACTION;
+GO
+
+-- =====================================================
+-- STEP 13: FINAL REPORTS
+-- =====================================================
+
+-- REGISTERED VOTERS AND PARTICIPANTS
+
+SELECT
+(SELECT COUNT(*) FROM Voter) AS RegisteredVoters,
+(SELECT COUNT(*) FROM VoteCast
+ WHERE ElectionID=1) AS ParticipatedVoters;
+
+-- PARTY WISE CANDIDATES
+
+SELECT P.PartyName,
+COUNT(C.CandidateID) AS TotalCandidates
+FROM Party P
+LEFT JOIN Candidate C ON P.PartyID=C.PartyID
+GROUP BY P.PartyName;
+
+-- CONSTITUENCY WISE RESULTS
+
+SELECT CO.ConstituencyName,
+C.CandidateName,
+SUM(S.TotalVotes) AS TotalVotes
+FROM StationResult S
+JOIN Candidate C ON S.CandidateID=C.CandidateID
+JOIN PollingStation PS ON S.StationID=PS.StationID
+JOIN Constituency CO ON PS.ConstituencyID=CO.ConstituencyID
+GROUP BY CO.ConstituencyName,C.CandidateName
+ORDER BY CO.ConstituencyName,TotalVotes DESC;
+
+-- COMPLAINT SUMMARY
+
+SELECT Status,COUNT(*) AS TotalComplaints
+FROM ElectionComplaint
+GROUP BY Status;
+
+-- STAFF SUMMARY
+
+SELECT COUNT(*) AS TotalPollingStaff
+FROM PollingStaff;
+
+-- OBSERVER SUMMARY
+
+SELECT COUNT(*) AS TotalObservers
+FROM ElectionObserver;
+
+-- DISPLAY ALL DATABASE TABLES
+
+SELECT TABLE_NAME
+FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_TYPE='BASE TABLE';
+
+-- PROJECT COMPLETED-- ==========================================
+-- 1. CONSTITUENCIES
+-- ==========================================
+
+INSERT IGNORE INTO Constituency
+(ConstituencyName, AssemblyType, District, Province)
+VALUES
+('NA-48 Islamabad', 'NA', 'Islamabad', 'ICT'),
+('NA-47 Islamabad', 'NA', 'Islamabad', 'ICT'),
+('PP-11 Rawalpindi', 'PA', 'Rawalpindi', 'Punjab'),
+('PP-12 Rawalpindi', 'PA', 'Rawalpindi', 'Punjab');
+
+
+-- ==========================================
+-- 2. POLITICAL PARTIES
+-- ==========================================
+
+INSERT IGNORE INTO Party
+(PartyName, PartySymbol, Abbreviation)
+VALUES
+('Pakistan Justice Party', 'Bat', 'PJP'),
+('National Democratic Party', 'Arrow', 'NDP'),
+('People Welfare Party', 'Rose', 'PWP');
+
+
+-- ==========================================
+-- 3. POLLING STATIONS
+-- ==========================================
+
+INSERT IGNORE INTO PollingStation
+(StationName, Location, ConstituencyID)
+VALUES
+('City School', 'Islamabad', 1),
+('Model School', 'Islamabad', 1),
+('Public School', 'Islamabad', 2),
+('Government College', 'Rawalpindi', 3);
+
+
+-- ==========================================
+-- 4. VOTERS
+-- ==========================================
+
+INSERT IGNORE INTO Voter
+(FullName, CNIC, Age, Gender, Address, StationID)
+VALUES
+('Ali Ahmed', '12345-1234567-1', 25, 'Male', 'Islamabad', 1),
+('Usman Khan', '12345-1234567-2', 30, 'Male', 'Islamabad', 1),
+('Ahmed Raza', '12345-1234567-3', 28, 'Male', 'Islamabad', 2),
+('Sara Malik', '12345-1234567-4', 24, 'Female', 'Islamabad', 2),
+('Ayesha Noor', '12345-1234567-5', 35, 'Female', 'Islamabad', 3),
+('Hamza Ali', '12345-1234567-6', 27, 'Male', 'Rawalpindi', 4);
+
+
+-- ==========================================
+-- 5. CANDIDATES
+-- ==========================================
+
+INSERT IGNORE INTO Candidate
+(CandidateName, VoterID, PartyID, Qualification)
+VALUES
+('Ali Ahmed', 1, 1, 'BS Computer Science'),
+('Usman Khan', 2, 2, 'Masters'),
+('Ahmed Raza', 3, 3, 'BS Business'),
+('Sara Malik', 4, 1, 'MBA');
+
+
+-- ==========================================
+-- 6. ELECTIONS
+-- ==========================================
+
+INSERT IGNORE INTO Election
+(ElectionName, ElectionDate, ElectionType, Status)
+VALUES
+('General Election 2026', '2026-12-15', 'General', 'Polling'),
+('Provincial Election 2026', '2026-12-20', 'Provincial', 'Upcoming');
+
+
+-- ==========================================
+-- 7. NOMINATIONS
+-- ==========================================
+
+INSERT IGNORE INTO Nomination
+(CandidateID, ConstituencyID, ElectionID, Status)
+VALUES
+(1, 1, 1, 'Accepted'),
+(2, 2, 1, 'Accepted'),
+(3, 3, 2, 'Accepted'),
+(4, 4, 2, 'Pending');
+
+
+-- ==========================================
+-- 8. DISPLAY ALL RECORDS
+-- ==========================================
+
+SELECT * FROM Constituency;
+SELECT * FROM Party;
+SELECT * FROM PollingStation;
+SELECT * FROM Voter;
+SELECT * FROM Candidate;
+SELECT * FROM Election;
+SELECT * FROM Nomination;
